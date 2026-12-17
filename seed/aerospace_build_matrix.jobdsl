@@ -1,0 +1,42 @@
+matrixJob('wg-aerospace/build-matrix') {
+
+    displayName('meta-aerospace: Build Matrix')
+
+    axes {
+        textAxis {
+            name('CONFIGURATION')
+            valueString('cfs-sgl cfs-sgl-wrynose fprime-sgl fprime-sgl-wrynose')
+            orientation('VERTICAL')
+        }
+        textAxis {
+            name('MACHINE')
+            valueString('qemuarm64 qemuriscv64')
+            orientation('HORIZONTAL')
+        }
+    }
+
+    // Don't eat all worker
+    runSequentially(true)
+    wrappers {
+        timestamps()
+    }
+
+    // Don't build fprime on qemuriscv64 (yet?)
+    combinationFilter('!(MACHINE == "qemuriscv64" && CONFIGURATION.contains("fprime"))')
+
+    steps {
+        downstreamParameterized {
+            trigger('wg-aerospace/build') {
+                block {
+                    buildStepFailure('FAILURE')
+                    failure('FAILURE')
+                    unstable('UNSTABLE')
+                }
+                parameters {
+                    predefinedProp('CONFIGURATION', '${CONFIGURATION}')
+                    predefinedProp('MACHINE', '${MACHINE}')
+                }
+            }
+        }
+    }
+}

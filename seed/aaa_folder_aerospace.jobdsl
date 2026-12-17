@@ -1,0 +1,4 @@
+folder('wg-aerospace') {
+    displayName('wg-aerospace')
+    description('Jobs related to wg-aerospace / meta-aerospace')
+}

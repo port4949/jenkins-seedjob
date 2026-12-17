@@ -1,0 +1,69 @@
+pipelineJob('wg-aerospace/build') {
+    displayName('meta-aerospace: Build')
+    description('meta-aerospace: Build a configuration from kas.')
+
+    parameters {
+        choiceParam('MACHINE', ['qemuarm64', \
+                                'qemuriscv64'])
+
+        choiceParam('CONFIGURATION', ['cfs-sgl', 'cfs-sgl-wrynose', 'fprime-sgl', 'fprime-sgl-wrynose'])
+    }
+
+    definition {
+        cps {
+            sandbox()
+            script('''
+
+pipeline {
+    options {
+        disableConcurrentBuilds()
+    }
+    agent any
+
+    environment {
+        // Persistent cache, must live outside of the workspace on a local disk
+        YOCTO_CACHE      = '/var/cache/yocto'
+        YOCTO_RELEASE    = "${params.CONFIGURATION.contains('wrynose') ? 'wrynose' : 'scarthgap'}"
+
+        // Picked up by kas and (except KAS_REPO_REF_DIR) forwarded to bitbake
+        DL_DIR           = "${YOCTO_CACHE}/downloads"
+        SSTATE_DIR       = "${YOCTO_CACHE}/${YOCTO_RELEASE}/sstate"
+        KAS_REPO_REF_DIR = "${YOCTO_CACHE}/repos"
+    }
+
+    stages {
+        stage('Preps') {
+             steps {
+                script {
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} | ${CONFIGURATION} ${MACHINE}"
+                }
+                deleteDir()
+          } 
+        }
+        stage('kas checkout') {
+            steps {
+                git branch: 'mlw/wrynose', url: 'https://github.com/elisa-tech/meta-aerospace.git'
+                sh 'mkdir -p "$DL_DIR" "$SSTATE_DIR" "$KAS_REPO_REF_DIR" "$YOCTO_CACHE/$YOCTO_RELEASE/persistent" build'
+                sh 'ln -s "$YOCTO_CACHE/$YOCTO_RELEASE/persistent" build/cache'
+                sh 'kas checkout kas/${CONFIGURATION}-${MACHINE}.yml'
+            }
+        }
+        stage('kas build') {
+            steps {
+                sh 'kas build kas/${CONFIGURATION}-${MACHINE}.yml'
+            }
+        }
+    }
+
+    post {
+        success {
+            archiveArtifacts artifacts: "build/tmp*/deploy/images/${MACHINE}/core-image-minimal-${MACHINE}.rootfs-*.ext4*, build/tmp*/deploy/images/${MACHINE}/core-image-minimal-${MACHINE}.rootfs-*.wic.qcow2, build/tmp*/deploy/images/${MACHINE}/Image-*-${MACHINE}-*.bin",
+            fingerprint: true
+        }
+    }
+}
+
+''')
+        }
+    }
+}
